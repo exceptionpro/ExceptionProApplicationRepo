@@ -52,6 +52,7 @@ public class ReconciliationSaveRequest {
     // 5. Result
     private String overallResult;
     private String remarks;
+    private Boolean reconcileConfirmed;
 
     public String getReconciliationNumber() {
         return reconciliationNumber;
@@ -347,5 +348,13 @@ public class ReconciliationSaveRequest {
 
     public void setInvoiceBaseAmount(BigDecimal invoiceBaseAmount) {
         this.invoiceBaseAmount = invoiceBaseAmount;
+    }
+
+    public Boolean getReconcileConfirmed() {
+        return reconcileConfirmed;
+    }
+
+    public void setReconcileConfirmed(Boolean reconcileConfirmed) {
+        this.reconcileConfirmed = reconcileConfirmed;
     }
 }

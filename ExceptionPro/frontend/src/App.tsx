@@ -5,6 +5,7 @@ import PrivateRoute from './components/PrivateRoute';
 import HeaderNav from './components/HeaderNav';
 import Login from './pages/Login';
 import Register from './pages/Register';
+import ResetPassword from './pages/ResetPassword';
 import Profile from './pages/Profile';
 import ProfileCompletion from './pages/ProfileCompletion';
 import AdminDashboard from './pages/AdminDashboard';
@@ -42,9 +43,10 @@ const AppContent: React.FC = () => {
       <HeaderNav />
 
       <Routes>
-        <Route path="/" element={<Navigate to={user ? (user.role === 'ROLE_ADMIN' ? "/admin" : "/feed") : "/login"} replace />} />
-        <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
-        <Route path="/register" element={user ? <Navigate to="/feed" replace /> : <Register />} />
+        <Route path="/" element={<Navigate to={user ? (!user.profileComplete ? "/profile-completion" : (user.role === 'ROLE_ADMIN' ? "/admin" : "/feed")) : "/login"} replace />} />
+        <Route path="/login" element={user ? <Navigate to={!user.profileComplete ? "/profile-completion" : "/"} replace /> : <Login />} />
+        <Route path="/register" element={user ? <Navigate to={!user.profileComplete ? "/profile-completion" : "/feed"} replace /> : <Register />} />
+        <Route path="/reset-password" element={<ResetPassword />} />
 
         <Route path="/dashboard" element={
           <PrivateRoute>

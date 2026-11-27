@@ -13,5 +13,6 @@ public interface ReconciliationRepository extends JpaRepository<Reconciliation, 
     List<Reconciliation> findByBuyerIdOrderByCreatedAtDesc(UUID buyerId);
     Optional<Reconciliation> findByReconciliationNumber(String reconciliationNumber);
     Optional<Reconciliation> findByRequisitionId(UUID requisitionId);
+    List<Reconciliation> findByRequisitionIdOrderByCreatedAtDesc(UUID requisitionId);
     boolean existsByReconciliationNumber(String reconciliationNumber);
 }

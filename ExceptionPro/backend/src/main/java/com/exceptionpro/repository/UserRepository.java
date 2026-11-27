@@ -22,6 +22,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     Optional<User> findByEmailIgnoreCase(String email);
 
+    Optional<User> findByResetToken(String resetToken);
+
     @Query("SELECT u FROM User u " +
             "LEFT JOIN FETCH u.individualProfile ip " +
             "LEFT JOIN FETCH u.corporateProfile cp " +

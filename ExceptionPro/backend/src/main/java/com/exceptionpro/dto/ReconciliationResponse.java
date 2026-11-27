@@ -63,6 +63,7 @@ public class ReconciliationResponse {
     private String amountMatch;   // MATCHED, PARTIAL, MISMATCH
     private String overallResult; // EXCEPTION, MATCHED, PARTIAL
     private String remarks;
+    private Boolean reconcileConfirmed = false;
 
     // Metadata
     private List<String> receiptNumbers = new ArrayList<>();
@@ -500,5 +501,13 @@ public class ReconciliationResponse {
 
     public void setInvoiceBaseAmount(BigDecimal invoiceBaseAmount) {
         this.invoiceBaseAmount = invoiceBaseAmount;
+    }
+
+    public Boolean getReconcileConfirmed() {
+        return reconcileConfirmed;
+    }
+
+    public void setReconcileConfirmed(Boolean reconcileConfirmed) {
+        this.reconcileConfirmed = reconcileConfirmed;
     }
 }

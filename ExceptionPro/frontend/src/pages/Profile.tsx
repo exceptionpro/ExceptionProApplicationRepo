@@ -27,6 +27,7 @@ interface ProfileData {
   pincode?: string;
   state?: string;
   country?: string;
+  contactNumber?: string;
   coverPhoto?: string;
   profilePicture?: string;
   about?: string;
@@ -63,6 +64,7 @@ const Profile: React.FC = () => {
   const [pincode, setPincode] = useState('');
   const [state, setState] = useState('');
   const [country, setCountry] = useState('India');
+  const [contactNumber, setContactNumber] = useState('');
 
   // Password Manager states
   const [currentPassword, setCurrentPassword] = useState('');
@@ -849,6 +851,7 @@ const Profile: React.FC = () => {
     setPincode(data.pincode || '');
     setState(data.state || '');
     setCountry(data.country || 'India');
+    setContactNumber(data.contactNumber || '');
   };
 
   const fetchMyPartners = async () => {
@@ -1021,9 +1024,14 @@ const Profile: React.FC = () => {
 
     const payload: any = {};
 
-    const isPersonalProfile = Boolean(profile && profile.firstName && !profile.organizationName);
+    const isAdminPersonalProfile = Boolean(
+      profile &&
+      (profile.role === 'ROLE_ADMIN' || profile.email?.toLowerCase() === 'admin@exceptionpro.com') &&
+      profile.firstName &&
+      !profile.organizationName
+    );
 
-    if (isPersonalProfile) {
+    if (isAdminPersonalProfile) {
       if (!firstName || !lastName || !dob || !gender) {
         setError('Please fill in all personal details.');
         return;
@@ -1033,17 +1041,14 @@ const Profile: React.FC = () => {
       payload.dob = dob;
       payload.gender = gender;
     } else {
-      if (!organizationName || !legalName || !streetAddress || !city || !pincode || !state || !country) {
-        setError('Please fill in all organization details.');
-        return;
-      }
-      payload.organizationName = organizationName;
-      payload.legalName = legalName;
-      payload.streetAddress = streetAddress;
-      payload.city = city;
-      payload.pincode = pincode;
-      payload.state = state;
-      payload.country = country;
+      payload.organizationName = organizationName.trim();
+      payload.legalName = legalName.trim();
+      payload.streetAddress = streetAddress.trim();
+      payload.city = city.trim();
+      payload.pincode = pincode.trim();
+      payload.state = state.trim();
+      payload.country = country.trim() || 'India';
+      payload.contactNumber = contactNumber.trim();
     }
 
     payload.coverPhoto = coverPhoto;
@@ -1588,7 +1593,7 @@ const Profile: React.FC = () => {
                   <div className="separator" style={{ margin: '0.25rem 0' }}>Profile Details</div>
 
                   <div className="user-profile-details-card">
-                    {profile.firstName && !profile.organizationName ? (
+                    {Boolean((profile.role === 'ROLE_ADMIN' || profile.email?.toLowerCase() === 'admin@exceptionpro.com') && profile.firstName && !profile.organizationName) ? (
                       <div className="user-profile-details-grid">
                         <div className="user-profile-field-card">
                           <div className="user-profile-field-icon">
@@ -1675,7 +1680,7 @@ const Profile: React.FC = () => {
                           </div>
                         </div>
 
-                        <div className="user-profile-field-card full-span">
+                        <div className="user-profile-field-card">
                           <div className="user-profile-field-icon">
                             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                               <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
@@ -1685,6 +1690,18 @@ const Profile: React.FC = () => {
                           <div className="user-profile-field-content">
                             <span className="user-profile-field-label">Street Address</span>
                             <span className="user-profile-field-value">{streetAddress || profile.streetAddress || 'Not specified'}</span>
+                          </div>
+                        </div>
+
+                        <div className="user-profile-field-card">
+                          <div className="user-profile-field-icon">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path>
+                            </svg>
+                          </div>
+                          <div className="user-profile-field-content">
+                            <span className="user-profile-field-label">Contact Number</span>
+                            <span className="user-profile-field-value">{contactNumber || profile.contactNumber || 'Not specified'}</span>
                           </div>
                         </div>
 
@@ -1776,8 +1793,8 @@ const Profile: React.FC = () => {
 
                   <div className="separator" style={{ margin: '1rem 0 1.5rem 0' }}>Profile Details</div>
 
-                  {/* Personal view/edit logic (Google Sign-In or Admin) */}
-                  {Boolean(profile.firstName && !profile.organizationName) && (
+                  {/* Personal view/edit logic (Admin only) */}
+                  {Boolean((profile.role === 'ROLE_ADMIN' || profile.email?.toLowerCase() === 'admin@exceptionpro.com') && profile.firstName && !profile.organizationName) && (
                     <div>
                       <div className="form-row">
                         <div className="form-group half-width">
@@ -1834,7 +1851,7 @@ const Profile: React.FC = () => {
                   )}
 
                   {/* Corporate view/edit logic */}
-                  {!Boolean(profile.firstName && !profile.organizationName) && (
+                  {!Boolean((profile.role === 'ROLE_ADMIN' || profile.email?.toLowerCase() === 'admin@exceptionpro.com') && profile.firstName && !profile.organizationName) && (
                     <div>
                       <div className="form-row">
                         <div className="form-group half-width">
@@ -1860,15 +1877,28 @@ const Profile: React.FC = () => {
                         </div>
                       </div>
 
-                      <div className="form-group">
-                        <label className="form-label">Street Address</label>
-                        <input
-                          type="text"
-                          className="form-input"
-                          value={streetAddress}
-                          onChange={(e) => setStreetAddress(e.target.value)}
-                          disabled={!isEditing}
-                        />
+                      <div className="form-row">
+                        <div className="form-group half-width">
+                          <label className="form-label">Street Address</label>
+                          <input
+                            type="text"
+                            className="form-input"
+                            value={streetAddress}
+                            onChange={(e) => setStreetAddress(e.target.value)}
+                            disabled={!isEditing}
+                          />
+                        </div>
+
+                        <div className="form-group half-width">
+                          <label className="form-label">Contact Number</label>
+                          <input
+                            type="tel"
+                            className="form-input"
+                            value={contactNumber}
+                            onChange={(e) => setContactNumber(e.target.value)}
+                            disabled={!isEditing}
+                          />
+                        </div>
                       </div>
 
                       <div className="form-row">
@@ -2977,6 +3007,10 @@ const Profile: React.FC = () => {
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ fontWeight: '600' }}>Street Address:</span>
                       <span style={{ color: 'var(--text-primary)' }}>{selectedUser.profile.streetAddress || 'Not specified'}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                      <span style={{ fontWeight: '600' }}>Contact Number:</span>
+                      <span style={{ color: 'var(--text-primary)' }}>{selectedUser.profile.contactNumber || 'Not specified'}</span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span style={{ fontWeight: '600' }}>City / Pincode:</span>

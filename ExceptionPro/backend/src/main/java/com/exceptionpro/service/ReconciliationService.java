@@ -113,7 +113,25 @@ public class ReconciliationService {
 
         Requisition req = null;
         if (request.getRequisitionId() != null) {
-            req = requisitionRepository.findById(Objects.requireNonNull(request.getRequisitionId())).orElse(null);
+            UUID reqUuid = Objects.requireNonNull(request.getRequisitionId());
+            req = requisitionRepository.findById(reqUuid).orElse(null);
+            if (req == null) {
+                Reconciliation existingByRecId = reconciliationRepository.findById(reqUuid).orElse(null);
+                if (existingByRecId != null && existingByRecId.getRequisition() != null) {
+                    req = existingByRecId.getRequisition();
+                }
+            }
+        }
+        if (req == null && request.getPoNumber() != null && !request.getPoNumber().isBlank()) {
+            String targetPo = request.getPoNumber().trim();
+            req = requisitionRepository.findByBuyerIdOrderByCreatedAtDesc(buyer.getId())
+                    .stream()
+                    .filter(r -> {
+                        int n = r.getReqNumber() != null ? r.getReqNumber().intValue() : 1;
+                        return String.format("PO%02d", n).equalsIgnoreCase(targetPo);
+                    })
+                    .findFirst()
+                    .orElse(null);
         }
 
         User supplier = null;
@@ -129,8 +147,17 @@ public class ReconciliationService {
             recNum = String.format("REC-%d-%04d", LocalDate.now().getYear(), count);
         }
 
-        Reconciliation rec = reconciliationRepository.findByReconciliationNumber(recNum.trim())
-                .orElse(new Reconciliation());
+        Reconciliation rec = null;
+        if (req != null) {
+            List<Reconciliation> existingForReq = reconciliationRepository.findByRequisitionIdOrderByCreatedAtDesc(req.getId());
+            if (!existingForReq.isEmpty()) {
+                rec = existingForReq.get(0);
+            }
+        }
+        if (rec == null) {
+            rec = reconciliationRepository.findByReconciliationNumber(recNum.trim())
+                    .orElse(new Reconciliation());
+        }
 
         if (rec.getId() == null) {
             rec.setId(UUID.randomUUID());
@@ -141,7 +168,9 @@ public class ReconciliationService {
         rec.setReconciliationDate(request.getReconciliationDate() != null ? request.getReconciliationDate() : LocalDate.now());
         rec.setBuyer(buyer);
         rec.setSupplier(supplier);
-        rec.setRequisition(req);
+        if (req != null) {
+            rec.setRequisition(req);
+        }
         rec.setPoNumber(request.getPoNumber());
         rec.setReceiptGrnNumber(request.getReceiptGrnNumber());
         rec.setInvoiceNumber(request.getInvoiceNumber());
@@ -177,15 +206,24 @@ public class ReconciliationService {
         rec.setTaxMatchStatus(request.getTaxMatchStatus() != null ? request.getTaxMatchStatus() : "MATCHED");
         rec.setInvoiceBaseAmount(request.getInvoiceBaseAmount() != null ? request.getInvoiceBaseAmount() : BigDecimal.ZERO);
 
-        rec.setOverallResult(request.getOverallResult() != null ? request.getOverallResult() : "EXCEPTION");
+        boolean isAllFourMatched =
+                "MATCHED".equalsIgnoreCase(rec.getQuantityMatchStatus()) &&
+                "MATCHED".equalsIgnoreCase(rec.getPriceMatchStatus()) &&
+                "MATCHED".equalsIgnoreCase(rec.getAmountMatchStatus()) &&
+                "MATCHED".equalsIgnoreCase(rec.getTaxMatchStatus());
+
+        String computedOverall = isAllFourMatched ? "MATCHED" : "EXCEPTION";
+        rec.setOverallResult(computedOverall);
+        rec.setStatus(computedOverall);
         rec.setRemarks(request.getRemarks());
+        rec.setReconcileConfirmed(Boolean.TRUE.equals(request.getReconcileConfirmed()));
         rec.setUpdatedAt(LocalDateTime.now());
 
         Reconciliation saved = reconciliationRepository.save(rec);
 
         // Convert saved to response
         ReconciliationResponse resp = new ReconciliationResponse();
-        resp.setId(saved.getId());
+        resp.setId(saved.getRequisition() != null ? saved.getRequisition().getId() : saved.getId());
         resp.setReconciliationNumber(saved.getReconciliationNumber());
         resp.setReconciliationDate(saved.getReconciliationDate());
         resp.setPoNumber(saved.getPoNumber());
@@ -229,6 +267,7 @@ public class ReconciliationService {
 
         resp.setOverallResult(saved.getOverallResult());
         resp.setRemarks(saved.getRemarks());
+        resp.setReconcileConfirmed(Boolean.TRUE.equals(saved.getReconcileConfirmed()));
 
         if (saved.getSupplier() != null) {
             resp.setSupplierId(saved.getSupplier().getId());
@@ -314,7 +353,14 @@ public class ReconciliationService {
                 .filter(inv -> inv.getRequisition() != null && inv.getRequisition().getId().equals(req.getId()))
                 .collect(Collectors.toList());
 
-        Reconciliation saved = reconciliationRepository.findByRequisitionId(req.getId()).orElse(null);
+        if (!isPurchaseOrderEligibleForReconciliation(req, poInvoices, poReceipts)) {
+            return null;
+        }
+
+        Reconciliation saved = reconciliationRepository.findByRequisitionIdOrderByCreatedAtDesc(req.getId())
+                .stream()
+                .findFirst()
+                .orElse(null);
         return buildStandardReconciliation(req, poReceipts, poInvoices, saved);
     }
 
@@ -589,6 +635,54 @@ public class ReconciliationService {
 
         resp.setOverallResult(overall);
         resp.setStatus(saved != null && saved.getStatus() != null ? saved.getStatus() : overall);
+        resp.setReconcileConfirmed(saved != null && Boolean.TRUE.equals(saved.getReconcileConfirmed()));
+
+        // If the Buyer has explicitly confirmed reconciliation via the 'Reconcile' button, reflect the confirmed values & statuses
+        if (saved != null && Boolean.TRUE.equals(saved.getReconcileConfirmed())) {
+            if (saved.getPoQuantity() != null) resp.setPoQuantity(saved.getPoQuantity());
+            if (saved.getReceiptQuantity() != null) resp.setReceiptQuantity(saved.getReceiptQuantity());
+            if (saved.getInvoiceQuantity() != null) resp.setInvoiceQuantity(saved.getInvoiceQuantity());
+            if (saved.getPoVsReceiptQtyVariance() != null) resp.setPoVsReceiptQtyVariance(saved.getPoVsReceiptQtyVariance());
+            if (saved.getReceiptVsInvoiceQtyVariance() != null) resp.setReceiptVsInvoiceQtyVariance(saved.getReceiptVsInvoiceQtyVariance());
+            if (saved.getPoVsInvoiceQtyVariance() != null) resp.setPoVsInvoiceQtyVariance(saved.getPoVsInvoiceQtyVariance());
+            if (saved.getQuantityMatchStatus() != null) {
+                resp.setQuantityMatchStatus(saved.getQuantityMatchStatus());
+                resp.setQuantityMatch(saved.getQuantityMatchStatus());
+            }
+
+            if (saved.getPoUnitPrice() != null) resp.setPoUnitPrice(saved.getPoUnitPrice());
+            if (saved.getInvoiceUnitPrice() != null) resp.setInvoiceUnitPrice(saved.getInvoiceUnitPrice());
+            if (saved.getPriceVariance() != null) resp.setPriceVariance(saved.getPriceVariance());
+            if (saved.getPriceVariancePercentage() != null) resp.setPriceVariancePercentage(saved.getPriceVariancePercentage());
+            if (saved.getPriceMatchStatus() != null) {
+                resp.setPriceMatchStatus(saved.getPriceMatchStatus());
+                resp.setPriceMatch(saved.getPriceMatchStatus());
+            }
+
+            if (saved.getPoAmount() != null) resp.setPoAmount(saved.getPoAmount());
+            if (saved.getReceiptAmount() != null) resp.setReceiptAmount(saved.getReceiptAmount());
+            if (saved.getInvoiceAmount() != null) resp.setInvoiceAmount(saved.getInvoiceAmount());
+            if (saved.getInvoiceBaseAmount() != null) resp.setInvoiceBaseAmount(saved.getInvoiceBaseAmount());
+            if (saved.getPoVsReceiptAmtVariance() != null) resp.setPoVsReceiptAmtVariance(saved.getPoVsReceiptAmtVariance());
+            if (saved.getReceiptVsInvoiceAmtVariance() != null) resp.setReceiptVsInvoiceAmtVariance(saved.getReceiptVsInvoiceAmtVariance());
+            if (saved.getPoVsInvoiceAmtVariance() != null) resp.setPoVsInvoiceAmtVariance(saved.getPoVsInvoiceAmtVariance());
+            if (saved.getAmountMatchStatus() != null) {
+                resp.setAmountMatchStatus(saved.getAmountMatchStatus());
+                resp.setAmountMatch(saved.getAmountMatchStatus());
+            }
+
+            if (saved.getTaxPercentage() != null) resp.setTaxPercentage(saved.getTaxPercentage());
+            if (saved.getCalculatedTaxAmount() != null) resp.setCalculatedTaxAmount(saved.getCalculatedTaxAmount());
+            if (saved.getTaxAmount() != null) resp.setTaxAmount(saved.getTaxAmount());
+            if (saved.getTaxVariance() != null) resp.setTaxVariance(saved.getTaxVariance());
+            if (saved.getTaxMatchStatus() != null) {
+                resp.setTaxMatchStatus(saved.getTaxMatchStatus());
+                resp.setTaxMatch(saved.getTaxMatchStatus());
+            }
+
+            if (saved.getOverallResult() != null) resp.setOverallResult(saved.getOverallResult());
+            if (saved.getStatus() != null) resp.setStatus(saved.getStatus());
+        }
 
         // Line item details
         if (req.getItems() != null) {

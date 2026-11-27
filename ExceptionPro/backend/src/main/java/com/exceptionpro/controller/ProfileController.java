@@ -63,4 +63,17 @@ public class ProfileController {
             return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
         }
     }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<?> resetPassword(@RequestBody Map<String, String> request) {
+        String token = request.get("token");
+        String newPassword = request.get("newPassword");
+        String confirmPassword = request.get("confirmPassword");
+        try {
+            userService.resetPassword(token, newPassword, confirmPassword);
+            return ResponseEntity.ok(Map.of("message", "Your password has been reset successfully. You can now sign in with your new password."));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
+    }
 }

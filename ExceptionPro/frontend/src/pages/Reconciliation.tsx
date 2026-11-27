@@ -59,6 +59,7 @@ interface ReconciliationRecord {
   // 5. Result & Remarks
   overallResult: string;
   remarks?: string;
+  reconcileConfirmed?: boolean;
 }
 
 const Reconciliation: React.FC = () => {
@@ -119,6 +120,7 @@ const Reconciliation: React.FC = () => {
   const [amountMatch, setAmountMatch] = useState<string>('PARTIAL');
   const [overallResult, setOverallResult] = useState<string>('EXCEPTION');
   const [remarks, setRemarks] = useState<string>('');
+  const [reconcileConfirmed, setReconcileConfirmed] = useState<boolean>(false);
 
   useEffect(() => {
     fetchReconciliationData();
@@ -203,6 +205,7 @@ const Reconciliation: React.FC = () => {
     // vi) Result & Remarks
     setOverallResult('NONE');
     setRemarks('');
+    setReconcileConfirmed(false);
   };
 
   const populateFormWithRecord = (rec: ReconciliationRecord) => {
@@ -268,6 +271,7 @@ const Reconciliation: React.FC = () => {
     // vi) Result & Remarks
     setOverallResult(rec.overallResult || 'EXCEPTION');
     setRemarks(rec.remarks || '');
+    setReconcileConfirmed(Boolean(rec.reconcileConfirmed));
   };
 
   const handleSelectRecord = (recordId: string) => {
@@ -308,8 +312,11 @@ const Reconciliation: React.FC = () => {
     }
   };
 
-  // Live Reconcile Calculation
-  const handleReconcile = () => {
+  // Live Reconcile Calculation & Buyer Confirmation Persistence
+  const handleReconcile = async () => {
+    setError('');
+    setSuccess('');
+
     // ii) Quantity Reconciliation
     const poVsRecQty = receiptQuantity - poQuantity;
     const recVsInvQty = invoiceQuantity - receiptQuantity;
@@ -392,8 +399,90 @@ const Reconciliation: React.FC = () => {
     setOverallResult(overall);
     setStatus(overall);
 
-    setSuccess('Reconciliation values and variances recalculated successfully!');
-    setError('');
+    // Persist Buyer's Reconcile confirmation to backend so Payment ID is generated only upon clicking 'Reconcile'
+    const currentRec = records.find((r) => r.id === selectedRecordId);
+    if (!currentRec && !poNumber) {
+      setSuccess('Reconciliation values and variances recalculated successfully!');
+      return;
+    }
+
+    const payload = {
+      reconciliationNumber,
+      reconciliationDate,
+      requisitionId: currentRec?.id || selectedRecordId || null,
+      supplierId: currentRec?.supplierId || null,
+      poNumber,
+      receiptGrnNumber,
+      invoiceNumber,
+      currency,
+      status: overall,
+
+      // ii) Quantity
+      poQuantity,
+      receiptQuantity,
+      invoiceQuantity,
+      poVsReceiptQtyVariance: poVsRecQty,
+      receiptVsInvoiceQtyVariance: recVsInvQty,
+      poVsInvoiceQtyVariance: poVsInvQty,
+      quantityMatchStatus: qStatus,
+
+      // iii) Price
+      poUnitPrice,
+      invoiceUnitPrice,
+      priceVariance: pVar,
+      priceVariancePercentage: pVarPct,
+      priceMatchStatus: pStatus,
+
+      // iv) Amount
+      poAmount,
+      receiptAmount,
+      invoiceAmount,
+      invoiceBaseAmount: effectiveInvoiceBase,
+      poVsReceiptAmtVariance: poVsRecAmt,
+      receiptVsInvoiceAmtVariance: recVsInvAmt,
+      poVsInvoiceAmtVariance: poVsInvAmt,
+      amountMatchStatus: aStatus,
+
+      // v) Tax
+      taxPercentage,
+      calculatedTaxAmount: calcTax,
+      taxAmount,
+      taxVariance: tVar,
+      taxMatchStatus: tStatus,
+
+      // vi) Result & Remarks
+      overallResult: overall,
+      remarks,
+      reconcileConfirmed: true
+    };
+
+    setReconcileConfirmed(true);
+
+    try {
+      setSaving(true);
+      const res = await api.post('/api/reconciliation/save', payload);
+      if (res.data) {
+        setRecords((prev) => {
+          const idx = prev.findIndex((r) => r.id === selectedRecordId || r.reconciliationNumber === reconciliationNumber);
+          if (idx >= 0) {
+            const updated = [...prev];
+            updated[idx] = { ...updated[idx], ...res.data };
+            return updated;
+          }
+          return [res.data, ...prev];
+        });
+      }
+      if (overall === 'MATCHED') {
+        setSuccess(`Reconciliation confirmed and matched successfully for ${poNumber}! Payment ID is now generated in Payments & Disbursements.`);
+      } else {
+        setSuccess(`Reconciliation evaluated with status: ${overall}. Payment ID is generated only for Purchase Orders that reconcile with MATCHED status.`);
+      }
+    } catch (err: any) {
+      console.error('Failed to confirm reconciliation:', err);
+      setError(err.response?.data?.message || 'Failed to confirm reconciliation.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   // Save Reconciliation to backend
@@ -450,7 +539,8 @@ const Reconciliation: React.FC = () => {
 
       // vi) Result & Remarks
       overallResult,
-      remarks
+      remarks,
+      reconcileConfirmed
     };
 
     try {
@@ -870,7 +960,10 @@ const Reconciliation: React.FC = () => {
                       <input
                         type="number"
                         value={poQuantity}
-                        onChange={(e) => setPoQuantity(Number(e.target.value))}
+                        onChange={(e) => {
+                          setPoQuantity(Number(e.target.value));
+                          setReconcileConfirmed(false);
+                        }}
                         className="form-control reconciliation-input text-po"
                       />
                     </div>
@@ -884,7 +977,10 @@ const Reconciliation: React.FC = () => {
                       <input
                         type="number"
                         value={receiptQuantity}
-                        onChange={(e) => setReceiptQuantity(Number(e.target.value))}
+                        onChange={(e) => {
+                          setReceiptQuantity(Number(e.target.value));
+                          setReconcileConfirmed(false);
+                        }}
                         className="form-control reconciliation-input text-receipt"
                       />
                     </div>
@@ -898,7 +994,10 @@ const Reconciliation: React.FC = () => {
                       <input
                         type="number"
                         value={invoiceQuantity}
-                        onChange={(e) => setInvoiceQuantity(Number(e.target.value))}
+                        onChange={(e) => {
+                          setInvoiceQuantity(Number(e.target.value));
+                          setReconcileConfirmed(false);
+                        }}
                         className="form-control reconciliation-input text-invoice"
                       />
                     </div>
@@ -956,7 +1055,10 @@ const Reconciliation: React.FC = () => {
                       <input
                         type="number"
                         value={poUnitPrice}
-                        onChange={(e) => setPoUnitPrice(Number(e.target.value))}
+                        onChange={(e) => {
+                          setPoUnitPrice(Number(e.target.value));
+                          setReconcileConfirmed(false);
+                        }}
                         className="form-control reconciliation-input text-po has-currency"
                       />
                     </div>
@@ -973,7 +1075,10 @@ const Reconciliation: React.FC = () => {
                       <input
                         type="number"
                         value={invoiceUnitPrice}
-                        onChange={(e) => setInvoiceUnitPrice(Number(e.target.value))}
+                        onChange={(e) => {
+                          setInvoiceUnitPrice(Number(e.target.value));
+                          setReconcileConfirmed(false);
+                        }}
                         className="form-control reconciliation-input text-invoice has-currency"
                       />
                     </div>
@@ -1025,7 +1130,10 @@ const Reconciliation: React.FC = () => {
                       <input
                         type="number"
                         value={poAmount}
-                        onChange={(e) => setPoAmount(Number(e.target.value))}
+                        onChange={(e) => {
+                          setPoAmount(Number(e.target.value));
+                          setReconcileConfirmed(false);
+                        }}
                         className="form-control reconciliation-input text-po has-currency"
                       />
                     </div>
@@ -1045,7 +1153,10 @@ const Reconciliation: React.FC = () => {
                       <input
                         type="number"
                         value={receiptAmount}
-                        onChange={(e) => setReceiptAmount(Number(e.target.value))}
+                        onChange={(e) => {
+                          setReceiptAmount(Number(e.target.value));
+                          setReconcileConfirmed(false);
+                        }}
                         className="form-control reconciliation-input text-receipt has-currency"
                       />
                     </div>
@@ -1065,7 +1176,10 @@ const Reconciliation: React.FC = () => {
                       <input
                         type="number"
                         value={invoiceBaseAmount}
-                        onChange={(e) => setInvoiceBaseAmount(Number(e.target.value))}
+                        onChange={(e) => {
+                          setInvoiceBaseAmount(Number(e.target.value));
+                          setReconcileConfirmed(false);
+                        }}
                         className="form-control reconciliation-input text-invoice has-currency"
                       />
                     </div>
@@ -1157,6 +1271,7 @@ const Reconciliation: React.FC = () => {
                           const st = (tVar === 0 && poAmount > 0) ? 'MATCHED' : 'MISMATCH';
                           setTaxMatchStatus(st);
                           setTaxMatch(st);
+                          setReconcileConfirmed(false);
                         }}
                         className="form-control reconciliation-input text-receipt has-currency"
                       />
@@ -1207,6 +1322,7 @@ const Reconciliation: React.FC = () => {
                           const st = (tVar === 0 && poAmount > 0) ? 'MATCHED' : 'MISMATCH';
                           setTaxMatchStatus(st);
                           setTaxMatch(st);
+                          setReconcileConfirmed(false);
                         }}
                         className="form-control reconciliation-input text-invoice has-currency"
                       />

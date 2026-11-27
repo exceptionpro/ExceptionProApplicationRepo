@@ -15,13 +15,7 @@ const Register: React.FC = () => {
   const [password, setPassword] = useState('');
   const [retypePassword, setRetypePassword] = useState('');
 
-  // Individual fields
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [dob, setDob] = useState('');
-  const [gender, setGender] = useState('Male');
-
-  // Corporate fields
+  // Optional Profile Details fields
   const [organizationName, setOrganizationName] = useState('');
   const [legalName, setLegalName] = useState('');
   const [streetAddress, setStreetAddress] = useState('');
@@ -29,6 +23,7 @@ const Register: React.FC = () => {
   const [pincode, setPincode] = useState('');
   const [state, setState] = useState('');
   const [country, setCountry] = useState('India');
+  const [contactNumber, setContactNumber] = useState('');
 
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -38,8 +33,8 @@ const Register: React.FC = () => {
     setError(null);
     setSuccess(null);
 
-    if (!email || !password || !retypePassword) {
-      setError('Please fill in all core credentials fields.');
+    if (!accountType || !email.trim() || !password || !retypePassword) {
+      setError('Please fill in all mandatory (*) fields: Account Type, Email Address, Password, and Retype Password.');
       return;
     }
 
@@ -48,36 +43,20 @@ const Register: React.FC = () => {
       return;
     }
 
-    // Prepare payload dynamically
     const payload: any = {
-      email,
+      email: email.trim(),
       password,
       retypePassword,
-      accountType
+      accountType,
+      organizationName: organizationName.trim(),
+      legalName: legalName.trim(),
+      streetAddress: streetAddress.trim(),
+      city: city.trim(),
+      pincode: pincode.trim(),
+      state: state.trim(),
+      country: country.trim() || 'India',
+      contactNumber: contactNumber.trim()
     };
-
-    if (accountType === 'Individual') {
-      if (!firstName || !lastName || !dob || !gender) {
-        setError('Please fill in all personal registration fields.');
-        return;
-      }
-      payload.firstName = firstName;
-      payload.lastName = lastName;
-      payload.dob = dob;
-      payload.gender = gender;
-    } else {
-      if (!organizationName || !legalName || !streetAddress || !city || !pincode || !state || !country) {
-        setError('Please fill in all corporate registration fields.');
-        return;
-      }
-      payload.organizationName = organizationName;
-      payload.legalName = legalName;
-      payload.streetAddress = streetAddress;
-      payload.city = city;
-      payload.pincode = pincode;
-      payload.state = state;
-      payload.country = country;
-    }
 
     try {
       await api.post('/api/auth/register', payload);
@@ -98,7 +77,7 @@ const Register: React.FC = () => {
     <div className="main-content">
       <div className="glass-card glass-card-lg">
         <h2 className="card-title">Create New Account</h2>
-        <p className="card-subtitle">Register your personal or corporate account on ExceptionPro</p>
+        <p className="card-subtitle">Register your corporate account on ExceptionPro</p>
 
         {error && <div className="alert-error">{error}</div>}
         {success && <div className="alert-success">{success}</div>}
@@ -106,12 +85,15 @@ const Register: React.FC = () => {
         <form onSubmit={handleSubmit}>
           <div className="form-row">
             <div className="form-group half-width">
-              <label className="form-label">Account Type</label>
+              <label className="form-label">
+                Account Type <span style={{ color: '#ef4444' }}>*</span>
+              </label>
               <select
                 className="form-input"
                 style={{ appearance: 'auto', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
                 value={accountType}
                 onChange={(e) => setAccountType(e.target.value)}
+                required
               >
                 <option value="Buyer">Buyer</option>
                 <option value="Supplier">Supplier</option>
@@ -119,126 +101,79 @@ const Register: React.FC = () => {
             </div>
 
             <div className="form-group half-width">
-              <label className="form-label">Email Address</label>
+              <label className="form-label">
+                Email Address <span style={{ color: '#ef4444' }}>*</span>
+              </label>
               <input
                 type="email"
                 className="form-input"
                 placeholder="name@company.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                required
               />
             </div>
           </div>
 
           <div className="form-row">
             <div className="form-group half-width">
-              <label className="form-label">Password</label>
+              <label className="form-label">
+                Password <span style={{ color: '#ef4444' }}>*</span>
+              </label>
               <input
                 type="password"
                 className="form-input"
                 placeholder="Min 6 characters"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
+                required
               />
             </div>
 
             <div className="form-group half-width">
-              <label className="form-label">Retype Password</label>
+              <label className="form-label">
+                Retype Password <span style={{ color: '#ef4444' }}>*</span>
+              </label>
               <input
                 type="password"
                 className="form-input"
                 placeholder="Retype password"
                 value={retypePassword}
                 onChange={(e) => setRetypePassword(e.target.value)}
+                required
               />
             </div>
           </div>
 
-          <div className="separator" style={{ margin: '1rem 0 1.5rem 0' }}>Details</div>
+          <div className="separator" style={{ margin: '1rem 0 1.5rem 0' }}>Profile Details</div>
 
-          {/* Individual Signup Inputs */}
-          {accountType === 'Individual' && (
-            <div>
-              <div className="form-row">
-                <div className="form-group half-width">
-                  <label className="form-label">First Name</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    placeholder="First Name"
-                    value={firstName}
-                    onChange={(e) => setFirstName(e.target.value)}
-                  />
-                </div>
-
-                <div className="form-group half-width">
-                  <label className="form-label">Last Name</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    placeholder="Last Name"
-                    value={lastName}
-                    onChange={(e) => setLastName(e.target.value)}
-                  />
-                </div>
+          <div>
+            <div className="form-row">
+              <div className="form-group half-width">
+                <label className="form-label">Organization Name</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="Company Org Name"
+                  value={organizationName}
+                  onChange={(e) => setOrganizationName(e.target.value)}
+                />
               </div>
 
-              <div className="form-row">
-                <div className="form-group half-width">
-                  <label className="form-label">Date of Birth</label>
-                  <input
-                    type="date"
-                    className="form-input"
-                    value={dob}
-                    onChange={(e) => setDob(e.target.value)}
-                  />
-                </div>
-
-                <div className="form-group half-width">
-                  <label className="form-label">Gender</label>
-                  <select
-                    className="form-input"
-                    style={{ appearance: 'auto', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
-                    value={gender}
-                    onChange={(e) => setGender(e.target.value)}
-                  >
-                    <option value="Male">Male</option>
-                    <option value="Female">Female</option>
-                    <option value="Other">Other</option>
-                  </select>
-                </div>
+              <div className="form-group half-width">
+                <label className="form-label">Legal Name</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="Legal Entity Name"
+                  value={legalName}
+                  onChange={(e) => setLegalName(e.target.value)}
+                />
               </div>
             </div>
-          )}
 
-          {/* Corporate Signup Inputs */}
-          {accountType !== 'Individual' && (
-            <div>
-              <div className="form-row">
-                <div className="form-group half-width">
-                  <label className="form-label">Organization Name</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    placeholder="Company Org Name"
-                    value={organizationName}
-                    onChange={(e) => setOrganizationName(e.target.value)}
-                  />
-                </div>
-
-                <div className="form-group half-width">
-                  <label className="form-label">Legal Name</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    placeholder="Legal Entity Name"
-                    value={legalName}
-                    onChange={(e) => setLegalName(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="form-group">
+            <div className="form-row">
+              <div className="form-group half-width">
                 <label className="form-label">Street Address</label>
                 <input
                   type="text"
@@ -249,58 +184,69 @@ const Register: React.FC = () => {
                 />
               </div>
 
-              <div className="form-row">
-                <div className="form-group half-width">
-                  <label className="form-label">City</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    placeholder="City"
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                  />
-                </div>
-
-                <div className="form-group half-width">
-                  <label className="form-label">Pincode</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    placeholder="Pincode"
-                    value={pincode}
-                    onChange={(e) => setPincode(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="form-row">
-                <div className="form-group half-width">
-                  <label className="form-label">State</label>
-                  <input
-                    type="text"
-                    className="form-input"
-                    placeholder="State"
-                    value={state}
-                    onChange={(e) => setState(e.target.value)}
-                  />
-                </div>
-
-                <div className="form-group half-width">
-                  <label className="form-label">Country</label>
-                  <select
-                    className="form-input"
-                    style={{ appearance: 'auto', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
-                    value={country}
-                    onChange={(e) => setCountry(e.target.value)}
-                  >
-                    {countries.map((c) => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
-                  </select>
-                </div>
+              <div className="form-group half-width">
+                <label className="form-label">Contact Number</label>
+                <input
+                  type="tel"
+                  className="form-input"
+                  placeholder="Enter Contact Number"
+                  value={contactNumber}
+                  onChange={(e) => setContactNumber(e.target.value)}
+                />
               </div>
             </div>
-          )}
+
+            <div className="form-row">
+              <div className="form-group half-width">
+                <label className="form-label">City</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="City"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                />
+              </div>
+
+              <div className="form-group half-width">
+                <label className="form-label">Pincode</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="Pincode"
+                  value={pincode}
+                  onChange={(e) => setPincode(e.target.value)}
+                />
+              </div>
+            </div>
+
+            <div className="form-row">
+              <div className="form-group half-width">
+                <label className="form-label">State</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="State"
+                  value={state}
+                  onChange={(e) => setState(e.target.value)}
+                />
+              </div>
+
+              <div className="form-group half-width">
+                <label className="form-label">Country</label>
+                <select
+                  className="form-input"
+                  style={{ appearance: 'auto', background: 'var(--bg-secondary)', color: 'var(--text-primary)' }}
+                  value={country}
+                  onChange={(e) => setCountry(e.target.value)}
+                >
+                  {countries.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
 
           <button type="submit" className="btn-primary" style={{ marginTop: '2rem' }}>Register Account</button>
         </form>

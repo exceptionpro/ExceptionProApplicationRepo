@@ -94,7 +94,7 @@ public class PaymentService {
                 .stream()
                 .filter(p -> p.getRequisition() != null
                         && p.getPaymentId() != null && !p.getPaymentId().isBlank()
-                        && (isReconciledSuccessfully(p.getRequisition()) || "Paid".equalsIgnoreCase(p.getPaymentStatus())))
+                        && isReconciledSuccessfully(p.getRequisition()))
                 .collect(Collectors.toList());
 
         // Return ordered by paymentId / creation
@@ -108,10 +108,10 @@ public class PaymentService {
         User buyer = userRepository.findByEmail(buyerEmail)
                 .orElseThrow(() -> new IllegalArgumentException("Buyer not found"));
 
-        // Clean up any legacy sample payments that are not tied to a real Requisition
+        // Clean up any legacy sample payments or payments tied to Purchase Orders that have not reconciled successfully
         List<Payment> existingBuyerPayments = paymentRepository.findByBuyerIdOrderByCreatedAtDesc(buyer.getId());
         for (Payment p : existingBuyerPayments) {
-            if (p.getRequisition() == null) {
+            if (p.getRequisition() == null || !isReconciledSuccessfully(p.getRequisition())) {
                 paymentRepository.delete(p);
             }
         }
@@ -119,10 +119,12 @@ public class PaymentService {
         // 1. Synchronize real requisitions and invoices into payment records if they exist
         syncRealBuyerRequisitions(buyer);
 
-        // Reload payments after synchronization (only real Purchase Orders with generated Payment IDs)
+        // Reload payments after synchronization (only real Purchase Orders that have reconciled successfully with generated Payment IDs)
         List<Payment> savedPayments = paymentRepository.findByBuyerIdOrderByCreatedAtDesc(buyer.getId())
                 .stream()
-                .filter(p -> p.getRequisition() != null && p.getPaymentId() != null && !p.getPaymentId().isBlank())
+                .filter(p -> p.getRequisition() != null
+                        && p.getPaymentId() != null && !p.getPaymentId().isBlank()
+                        && isReconciledSuccessfully(p.getRequisition()))
                 .collect(Collectors.toList());
 
         return savedPayments.stream().map(this::mapToResponse).collect(Collectors.toList());
@@ -184,31 +186,70 @@ public class PaymentService {
     }
 
     /**
-     * Checks if a standard Purchase Order has reconciled successfully (3-way/4-way match).
-     * The overall result must be "MATCHED".
+     * Checks if a standard Purchase Order has reconciled successfully (3-way/4-way match)
+     * AND the Buyer has provided confirmation by clicking the 'Reconcile' button on the Reconciliation page.
      */
     public boolean isReconciledSuccessfully(Requisition req) {
         if (req == null) {
             return false;
         }
 
-        // 1. Try to evaluate reconciliation result dynamically
         try {
-            ReconciliationResponse reconResp = reconciliationService.getReconciliationForStandardRequisition(req);
-            if (reconResp != null && "MATCHED".equalsIgnoreCase(reconResp.getOverallResult())) {
-                return true;
+            // 1. Buyer MUST have confirmed reconciliation on the Reconciliation page (persisted in reconciliations table)
+            List<Reconciliation> savedList = reconciliationRepository.findByRequisitionIdOrderByCreatedAtDesc(req.getId());
+            if (savedList.isEmpty() && req.getBuyer() != null) {
+                int num = (req.getReqNumber() != null) ? req.getReqNumber().intValue() : 1;
+                String poNumber = String.format("PO%02d", num);
+                savedList = reconciliationRepository.findByBuyerIdOrderByCreatedAtDesc(req.getBuyer().getId())
+                        .stream()
+                        .filter(rc -> rc.getPoNumber() != null && rc.getPoNumber().trim().equalsIgnoreCase(poNumber))
+                        .collect(Collectors.toList());
             }
-        } catch (Exception ignored) {}
 
-        // 2. Check saved reconciliation in database as fallback
-        Optional<Reconciliation> savedRecon = reconciliationRepository.findByRequisitionId(req.getId());
-        if (savedRecon.isPresent()) {
-            Reconciliation recon = savedRecon.get();
-            String overall = recon.getOverallResult() != null ? recon.getOverallResult() : recon.getStatus();
-            return "MATCHED".equalsIgnoreCase(overall);
+            if (savedList.isEmpty()) {
+                return false;
+            }
+
+            Reconciliation savedRecon = savedList.get(0);
+            if (!Boolean.TRUE.equals(savedRecon.getReconcileConfirmed())) {
+                return false;
+            }
+            if (savedRecon.getQuantityMatchStatus() == null || !"MATCHED".equalsIgnoreCase(savedRecon.getQuantityMatchStatus().trim())) {
+                return false;
+            }
+            if (savedRecon.getPriceMatchStatus() == null || !"MATCHED".equalsIgnoreCase(savedRecon.getPriceMatchStatus().trim())) {
+                return false;
+            }
+            if (savedRecon.getAmountMatchStatus() == null || !"MATCHED".equalsIgnoreCase(savedRecon.getAmountMatchStatus().trim())) {
+                return false;
+            }
+            if (savedRecon.getTaxMatchStatus() == null || !"MATCHED".equalsIgnoreCase(savedRecon.getTaxMatchStatus().trim())) {
+                return false;
+            }
+            String savedOverall = savedRecon.getOverallResult() != null ? savedRecon.getOverallResult() : savedRecon.getStatus();
+            if (savedOverall == null || !"MATCHED".equalsIgnoreCase(savedOverall.trim())) {
+                return false;
+            }
+            if (savedRecon.getStatus() != null && !"MATCHED".equalsIgnoreCase(savedRecon.getStatus().trim())) {
+                return false;
+            }
+
+            // 2. Also verify the Purchase Order is eligible for reconciliation and matches across all 4 dimensions
+            ReconciliationResponse reconResp = reconciliationService.getReconciliationForStandardRequisition(req);
+            if (reconResp == null || !Boolean.TRUE.equals(reconResp.getReconcileConfirmed())) {
+                return false;
+            }
+
+            boolean qtyMatched = "MATCHED".equalsIgnoreCase(reconResp.getQuantityMatchStatus());
+            boolean priceMatched = "MATCHED".equalsIgnoreCase(reconResp.getPriceMatchStatus());
+            boolean amountMatched = "MATCHED".equalsIgnoreCase(reconResp.getAmountMatchStatus());
+            boolean taxMatched = "MATCHED".equalsIgnoreCase(reconResp.getTaxMatchStatus());
+            boolean overallMatched = "MATCHED".equalsIgnoreCase(reconResp.getOverallResult());
+
+            return qtyMatched && priceMatched && amountMatched && taxMatched && overallMatched;
+        } catch (Exception ignored) {
+            return false;
         }
-
-        return false;
     }
 
     private void syncRealBuyerRequisitions(User buyer) {
@@ -235,13 +276,8 @@ public class PaymentService {
             // Condition: The Purchase Orders which have Reconciled successfully only those Purchase Orders the Payment Id should be generated.
             boolean reconciled = isReconciledSuccessfully(req);
             if (!reconciled) {
-                // If an existing payment was previously created without being paid, delete it so no unauthorized Payment ID exists.
-                if (existingOpt.isPresent()) {
-                    Payment existingPayment = existingOpt.get();
-                    if (!"Paid".equalsIgnoreCase(existingPayment.getPaymentStatus())) {
-                        paymentRepository.delete(existingPayment);
-                    }
-                }
+                // Delete any existing payment record for an unreconciled Purchase Order so no unauthorized Payment ID exists.
+                existingOpt.ifPresent(paymentRepository::delete);
                 continue;
             }
 
@@ -447,7 +483,7 @@ public class PaymentService {
             if (p.getRequisition() == null) {
                 paymentRepository.delete(p);
             } else if (p.getSupplier() != null && p.getSupplier().getId().equals(supplier.getId())) {
-                if (!isReconciledSuccessfully(p.getRequisition()) && !"Paid".equalsIgnoreCase(p.getPaymentStatus())) {
+                if (!isReconciledSuccessfully(p.getRequisition())) {
                     paymentRepository.delete(p);
                 }
             }

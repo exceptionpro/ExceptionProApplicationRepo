@@ -35,6 +35,9 @@ public class CorporateProfile {
     @Column(nullable = false)
     private String country;
 
+    @Column(name = "contact_number")
+    private String contactNumber;
+
     @Column(name = "cover_photo")
     private String coverPhoto;
 
@@ -137,5 +140,13 @@ public class CorporateProfile {
 
     public void setCountry(String country) {
         this.country = country;
+    }
+
+    public String getContactNumber() {
+        return contactNumber;
+    }
+
+    public void setContactNumber(String contactNumber) {
+        this.contactNumber = contactNumber;
     }
 }

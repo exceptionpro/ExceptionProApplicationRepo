@@ -13,7 +13,7 @@ interface AuthContextType {
   user: UserSession | null;
   loading: boolean;
   login: (token: string, email: string, role: string, accountType: string | null, profileComplete: boolean) => void;
-  socialLogin: (email: string) => Promise<boolean>;
+  socialLogin: (email: string, password: string) => Promise<boolean>;
   logout: () => void;
   setProfileCompleted: (accountType: string) => void;
 }
@@ -93,9 +93,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
   };
 
-  const socialLogin = async (email: string): Promise<boolean> => {
+  const socialLogin = async (email: string, password: string): Promise<boolean> => {
     try {
-      const response = await api.post('/api/auth/social-login', { email });
+      const response = await api.post('/api/auth/social-login', { email, password });
       const { token, email: userEmail, role, accountType, profileComplete } = response.data;
       login(token, userEmail, role, accountType, profileComplete);
       return profileComplete;

@@ -27,8 +27,8 @@ spring:
   mail:
     host: smtp.gmail.com
     port: 587
-    username: exceptionproexceptionpro@gmail.com
-    password: "fwad obri rozh bxrp"
+    username: ${MAIL_USERNAME:exceptionproexceptionpro@gmail.com}
+    password: ${MAIL_PASSWORD:fwad obri rozh bxrp}
     properties:
       mail:
         smtp:
@@ -36,6 +36,9 @@ spring:
           starttls:
             enable: true
             required: true
+
+app:
+  frontend-url: ${APP_FRONTEND_URL:http://localhost:5173}
 
 jwt:
   secret: mysecretkeywhichisextremelylongandsecureenoughforjwtsignings1234567890

@@ -35,6 +35,7 @@ public class UserRegistrationRequest {
     private String pincode;
     private String state;
     private String country;
+    private String contactNumber;
 
     // Getters and Setters
     public String getEmail() { return email; }
@@ -81,4 +82,7 @@ public class UserRegistrationRequest {
 
     public String getCountry() { return country; }
     public void setCountry(String country) { this.country = country; }
+
+    public String getContactNumber() { return contactNumber; }
+    public void setContactNumber(String contactNumber) { this.contactNumber = contactNumber; }
 }

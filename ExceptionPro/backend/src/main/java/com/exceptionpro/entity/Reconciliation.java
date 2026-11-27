@@ -139,6 +139,9 @@ public class Reconciliation {
     @Column(columnDefinition = "TEXT")
     private String remarks;
 
+    @Column(name = "reconcile_confirmed", nullable = false)
+    private Boolean reconcileConfirmed = false;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
@@ -447,6 +450,14 @@ public class Reconciliation {
 
     public void setRemarks(String remarks) {
         this.remarks = remarks;
+    }
+
+    public Boolean getReconcileConfirmed() {
+        return reconcileConfirmed;
+    }
+
+    public void setReconcileConfirmed(Boolean reconcileConfirmed) {
+        this.reconcileConfirmed = reconcileConfirmed;
     }
 
     public LocalDateTime getCreatedAt() {

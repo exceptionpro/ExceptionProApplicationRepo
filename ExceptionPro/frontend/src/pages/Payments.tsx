@@ -109,12 +109,33 @@ const Payments: React.FC = () => {
     setError('');
     try {
       const res = await api.get('/api/payments');
-      if (res.data && Array.isArray(res.data) && res.data.length > 0) {
-        setPayments(res.data);
-        setSelectedPaymentId(prev => {
-          const exists = res.data.some((p: PaymentRecord) => p.id === prev || p.paymentId === prev);
-          return exists ? prev : res.data[0].id;
+      if (res.data && Array.isArray(res.data)) {
+        const reconciledPayments = res.data.filter((p: PaymentRecord) => {
+          const hasPaymentId = Boolean(p.paymentId && p.paymentId.trim().length > 0);
+          const isQtyOk = p.quantityMatchStatus ? p.quantityMatchStatus.toUpperCase() === 'MATCHED' : true;
+          const isPriceOk = p.priceMatchStatus ? p.priceMatchStatus.toUpperCase() === 'MATCHED' : true;
+          const isAmountOk = p.amountMatchStatus ? p.amountMatchStatus.toUpperCase() === 'MATCHED' : true;
+          const isTaxOk = p.taxMatchStatus ? p.taxMatchStatus.toUpperCase() === 'MATCHED' : true;
+          const isReconMatched =
+            isQtyOk &&
+            isPriceOk &&
+            isAmountOk &&
+            isTaxOk &&
+            (p.overallResult ? p.overallResult.toUpperCase() === 'MATCHED' : true) &&
+            (p.reconciliationStatus ? p.reconciliationStatus.toLowerCase() === 'matched' : true);
+          return hasPaymentId && isReconMatched;
         });
+
+        if (reconciledPayments.length > 0) {
+          setPayments(reconciledPayments);
+          setSelectedPaymentId(prev => {
+            const exists = reconciledPayments.some((p: PaymentRecord) => p.id === prev || p.paymentId === prev);
+            return exists ? prev : reconciledPayments[0].id;
+          });
+        } else {
+          setPayments([]);
+          setSelectedPaymentId('');
+        }
       } else {
         setPayments([]);
         setSelectedPaymentId('');
