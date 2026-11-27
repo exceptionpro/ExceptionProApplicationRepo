@@ -79,10 +79,6 @@ const CollaborationRequestNotificationPage: React.FC = () => {
       return true;
     }
 
-    if (req.status === 'Accepted' || req.status === 'Declined') {
-      return true;
-    }
-
     const myEmail = (user?.email || localStorage.getItem('email') || '').toLowerCase();
     const myId = (user as any)?.id ? String((user as any).id).toLowerCase() : '';
 
@@ -105,7 +101,6 @@ const CollaborationRequestNotificationPage: React.FC = () => {
     }
 
     if (req.proposals && req.proposals.length > 0) {
-      if (!myEmail && !myId) return true;
       const hasMyProposal = req.proposals.some(
         (p) =>
           (myEmail && p.supplierEmail && p.supplierEmail.toLowerCase() === myEmail) ||
@@ -320,13 +315,73 @@ const CollaborationRequestNotificationPage: React.FC = () => {
         </span>
       );
     }
-    const hasAcceptedProposal = req.proposals && req.proposals.some((p) => p.evaluationStatus === 'Accepted');
-    if (hasAcceptedProposal) {
+
+    const myEmail = (user?.email || localStorage.getItem('email') || '').toLowerCase();
+    const myId = (user as any)?.id ? String((user as any).id).toLowerCase() : '';
+
+    const isMyAccepted =
+      req.currentSupplierStatus === 'Accepted' ||
+      Boolean(
+        req.acceptedSuppliers &&
+        req.acceptedSuppliers.some(
+          (s) =>
+            (myEmail && s.email && s.email.toLowerCase() === myEmail) ||
+            (myId && s.id && String(s.id).toLowerCase() === myId)
+        )
+      ) ||
+      Boolean(
+        req.proposals &&
+        req.proposals.some(
+          (p) =>
+            p.evaluationStatus === 'Accepted' &&
+            ((myEmail && p.supplierEmail && p.supplierEmail.toLowerCase() === myEmail) ||
+              (myId && p.supplierId && String(p.supplierId).toLowerCase() === myId))
+        )
+      );
+
+    if (isMyAccepted) {
       return <span className="badge" style={{ background: 'rgba(16, 185, 129, 0.2)', color: '#10b981', padding: '0.25rem 0.6rem', borderRadius: '4px', fontWeight: 600 }}>Accepted</span>;
     }
-    if (req.status === 'Declined') {
+
+    const isMyDeclined =
+      req.currentSupplierStatus === 'Declined' ||
+      Boolean(
+        req.declinedSuppliers &&
+        req.declinedSuppliers.some(
+          (s) =>
+            (myEmail && s.email && s.email.toLowerCase() === myEmail) ||
+            (myId && s.id && String(s.id).toLowerCase() === myId)
+        )
+      ) ||
+      Boolean(
+        req.proposals &&
+        req.proposals.some(
+          (p) =>
+            p.evaluationStatus === 'Declined' &&
+            ((myEmail && p.supplierEmail && p.supplierEmail.toLowerCase() === myEmail) ||
+              (myId && p.supplierId && String(p.supplierId).toLowerCase() === myId))
+        )
+      );
+
+    if (isMyDeclined) {
       return <span className="badge" style={{ background: 'rgba(239, 68, 68, 0.2)', color: '#ef4444', padding: '0.25rem 0.6rem', borderRadius: '4px', fontWeight: 600 }}>Declined</span>;
     }
+
+    const isMyProposalSubmitted =
+      req.currentSupplierStatus === 'Proposal Submitted' ||
+      Boolean(
+        req.proposals &&
+        req.proposals.some(
+          (p) =>
+            (myEmail && p.supplierEmail && p.supplierEmail.toLowerCase() === myEmail) ||
+            (myId && p.supplierId && String(p.supplierId).toLowerCase() === myId)
+        )
+      );
+
+    if (isMyProposalSubmitted) {
+      return <span className="badge" style={{ background: 'rgba(99, 102, 241, 0.2)', color: '#6366f1', padding: '0.25rem 0.6rem', borderRadius: '4px', fontWeight: 600 }}>Proposal Submitted</span>;
+    }
+
     return <span className="badge" style={{ background: 'rgba(245, 158, 11, 0.2)', color: '#f59e0b', padding: '0.25rem 0.6rem', borderRadius: '4px', fontWeight: 600 }}>Pending from Buyer</span>;
   };
 

@@ -288,9 +288,6 @@ public class CollaborationRequisitionService {
             throw new IllegalArgumentException("You have already responded to this collaboration requisition.");
         }
 
-        req.setStatus("Accepted");
-        CollaborationRequisition saved = collaborationRequisitionRepository.save(req);
-
         // Record per-supplier response
         CollaborationSupplierResponse resp = collaborationSupplierResponseRepository
                 .findByCollaborationRequisitionIdAndSupplierId(req.getId(), supplier.getId())
@@ -302,6 +299,12 @@ public class CollaborationRequisitionService {
         resp.setComments(comments.trim());
         resp.setCreatedAt(LocalDateTime.now());
         collaborationSupplierResponseRepository.save(resp);
+
+        if (!"Purchase Order Generated".equalsIgnoreCase(req.getStatus())
+                && !"Partially Converted".equalsIgnoreCase(req.getStatus())) {
+            req.setStatus("Accepted");
+        }
+        CollaborationRequisition saved = collaborationRequisitionRepository.save(req);
 
         // Send Notification to Buyer
         String supplierName = getUserDisplayName(supplier);
@@ -360,9 +363,6 @@ public class CollaborationRequisitionService {
             throw new IllegalArgumentException("You have already responded to this collaboration requisition.");
         }
 
-        req.setStatus("Declined");
-        CollaborationRequisition saved = collaborationRequisitionRepository.save(req);
-
         // Record per-supplier response
         CollaborationSupplierResponse resp = collaborationSupplierResponseRepository
                 .findByCollaborationRequisitionIdAndSupplierId(req.getId(), supplier.getId())
@@ -374,6 +374,33 @@ public class CollaborationRequisitionService {
         resp.setComments(comments.trim());
         resp.setCreatedAt(LocalDateTime.now());
         collaborationSupplierResponseRepository.save(resp);
+
+        // Update aggregate requisition status for Buyer view only if all assigned suppliers have declined
+        if (!"Purchase Order Generated".equalsIgnoreCase(req.getStatus())
+                && !"Partially Converted".equalsIgnoreCase(req.getStatus())) {
+            List<CollaborationSupplierResponse> allResponses = collaborationSupplierResponseRepository
+                    .findByCollaborationRequisitionId(req.getId());
+            boolean anyAccepted = allResponses != null && allResponses.stream()
+                    .anyMatch(r -> r != null && ("Accepted".equalsIgnoreCase(r.getStatus())
+                            || "Purchase Order Generated".equalsIgnoreCase(r.getStatus())));
+            int totalAssigned = req.getSuppliers() != null ? req.getSuppliers().size() : 0;
+            long declinedCount = allResponses != null
+                    ? allResponses.stream()
+                            .filter(r -> r != null && "Declined".equalsIgnoreCase(r.getStatus()))
+                            .map(r -> r.getSupplier() != null ? r.getSupplier().getId() : null)
+                            .filter(Objects::nonNull)
+                            .distinct()
+                            .count()
+                    : 0;
+            if (anyAccepted) {
+                req.setStatus("Accepted");
+            } else if (totalAssigned > 0 && declinedCount >= totalAssigned) {
+                req.setStatus("Declined");
+            } else {
+                req.setStatus("Collaborating");
+            }
+        }
+        CollaborationRequisition saved = collaborationRequisitionRepository.save(req);
 
         // Send Notification to Buyer
         String supplierName = getUserDisplayName(supplier);
@@ -1089,15 +1116,21 @@ public class CollaborationRequisitionService {
                 resp.setCurrentSupplierStatus(supplierResp.get().getStatus());
                 resp.setStatus(supplierResp.get().getStatus());
             } else if (resp.getProposals() != null && !resp.getProposals().isEmpty()) {
-                resp.setCurrentSupplierStatus("Proposal Submitted");
-                if ("Purchase Order Generated".equalsIgnoreCase(resp.getStatus())) {
+                CollaborationProposalDto latestOwnProposal = resp.getProposals().get(0);
+                String evalStatus = latestOwnProposal != null ? latestOwnProposal.getEvaluationStatus() : null;
+                if ("Accepted".equalsIgnoreCase(evalStatus)) {
+                    resp.setCurrentSupplierStatus("Accepted");
+                    resp.setStatus("Accepted");
+                } else if ("Declined".equalsIgnoreCase(evalStatus)) {
+                    resp.setCurrentSupplierStatus("Declined");
+                    resp.setStatus("Declined");
+                } else {
+                    resp.setCurrentSupplierStatus("Proposal Submitted");
                     resp.setStatus("Collaborating");
                 }
             } else {
                 resp.setCurrentSupplierStatus("Pending from Buyer");
-                if ("Purchase Order Generated".equalsIgnoreCase(resp.getStatus())) {
-                    resp.setStatus("Collaborating");
-                }
+                resp.setStatus("Collaborating");
             }
         }
 
