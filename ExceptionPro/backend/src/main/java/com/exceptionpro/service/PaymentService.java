@@ -453,18 +453,24 @@ public class PaymentService {
                 }
             }
 
-            // Preserve payment status if already set (Pending, Payment Due, Paid)
+            // Preserve payment status if already set (Pending, Approved, Paid)
             if (isNewPayment || payment.getPaymentStatus() == null || payment.getPaymentStatus().isBlank()) {
                 if ("Exception".equalsIgnoreCase(payment.getReconciliationStatus())) {
                     payment.setPaymentStatus("On Hold");
                 } else {
                     payment.setPaymentStatus("Pending");
                 }
-            } else if (!"Paid".equalsIgnoreCase(payment.getPaymentStatus())) {
-                if ("Exception".equalsIgnoreCase(payment.getReconciliationStatus())) {
-                    payment.setPaymentStatus("On Hold");
-                } else if ("On Hold".equalsIgnoreCase(payment.getPaymentStatus())) {
-                    payment.setPaymentStatus("Pending");
+            } else {
+                if ("Payment Due".equalsIgnoreCase(payment.getPaymentStatus())) {
+                    payment.setPaymentStatus("Approved");
+                }
+                if (!"Paid".equalsIgnoreCase(payment.getPaymentStatus())
+                        && !"Approved".equalsIgnoreCase(payment.getPaymentStatus())) {
+                    if ("Exception".equalsIgnoreCase(payment.getReconciliationStatus())) {
+                        payment.setPaymentStatus("On Hold");
+                    } else if ("On Hold".equalsIgnoreCase(payment.getPaymentStatus())) {
+                        payment.setPaymentStatus("Pending");
+                    }
                 }
             }
 
@@ -708,7 +714,7 @@ public class PaymentService {
             }
         }
 
-        payment.setPaymentStatus("Payment Due");
+        payment.setPaymentStatus("Approved");
         payment.setUpdatedAt(LocalDateTime.now());
         Payment saved = paymentRepository.save(payment);
 
@@ -934,7 +940,7 @@ public class PaymentService {
         r.setId(p.getId());
         r.setPaymentId(p.getPaymentId());
         r.setPaymentDate(p.getPaymentDate());
-        r.setPaymentStatus(p.getPaymentStatus());
+        r.setPaymentStatus("Payment Due".equalsIgnoreCase(p.getPaymentStatus()) ? "Approved" : p.getPaymentStatus());
         r.setCurrency(p.getCurrency() != null ? p.getCurrency() : "INR");
 
         if (p.getSupplier() != null) {

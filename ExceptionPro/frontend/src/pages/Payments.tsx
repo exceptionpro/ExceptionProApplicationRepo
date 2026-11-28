@@ -8,7 +8,7 @@ interface PaymentRecord {
   id: string;
   paymentId: string;
   paymentDate: string;
-  paymentStatus: 'Pending' | 'Payment Due' | 'Paid' | 'On Hold' | 'Cancelled';
+  paymentStatus: 'Pending' | 'Approved' | 'Payment Due' | 'Paid' | 'On Hold' | 'Cancelled';
   currency: string;
 
   supplierId?: string;
@@ -75,9 +75,9 @@ interface PaymentRecord {
   updatedAt?: string;
 }
 
-const statusOptions: Array<'Pending' | 'Payment Due' | 'Paid' | 'On Hold' | 'Cancelled'> = [
+const statusOptions: Array<'Pending' | 'Approved' | 'Paid' | 'On Hold' | 'Cancelled'> = [
   'Pending',
-  'Payment Due',
+  'Approved',
   'Paid',
   'On Hold',
   'Cancelled'
@@ -226,8 +226,7 @@ const Payments: React.FC = () => {
       const res = await api.post(`/api/payments/${selectedPayment.id}/approve`);
       if (res.data) {
         setPayments(prev => prev.map(p => p.id === selectedPayment.id ? res.data : p));
-        setSuccessMessage('Payment has been Approved (Status: Payment Due).');
-        setTimeout(() => setSuccessMessage(''), 4000);
+        setSuccessMessage('Payment has Approved and The Payment Update has sent to Supplier');
       }
     } catch (err: any) {
       console.error('Error approving payment:', err);
@@ -257,10 +256,19 @@ const Payments: React.FC = () => {
     }
   };
 
+  const formatPaymentStatus = (status?: string) => {
+    if (!status) return 'Pending';
+    if (status.toLowerCase() === 'payment due' || status.toLowerCase() === 'approved') {
+      return 'Approved';
+    }
+    return status;
+  };
+
   const getStatusBadgeClass = (status?: string) => {
     switch ((status || '').toLowerCase()) {
       case 'paid':
         return 'badge-success';
+      case 'approved':
       case 'payment due':
         return 'badge-warning';
       case 'on hold':
@@ -501,7 +509,7 @@ const Payments: React.FC = () => {
                         </td>
                         <td>
                           <span className={`badge ${getStatusBadgeClass(p.paymentStatus)}`} style={{ fontSize: '0.78rem', padding: '0.25rem 0.65rem' }}>
-                            {p.paymentStatus}
+                            {formatPaymentStatus(p.paymentStatus)}
                           </span>
                         </td>
                       </tr>
@@ -614,7 +622,7 @@ const Payments: React.FC = () => {
                           {p.poNumber ? `${p.poNumber} • ${p.paymentId}` : p.paymentId}
                         </strong>
                         <span className={`badge ${getStatusBadgeClass(p.paymentStatus)}`} style={{ fontSize: '0.65rem', padding: '0.1rem 0.4rem' }}>
-                          {p.paymentStatus}
+                          {formatPaymentStatus(p.paymentStatus)}
                         </span>
                       </div>
                       <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap', maxWidth: '140px' }}>
@@ -680,7 +688,7 @@ const Payments: React.FC = () => {
                           PAYMENT STATEMENT
                         </span>
                         <span className={`badge ${getStatusBadgeClass(selectedPayment.paymentStatus)}`} style={{ fontSize: '0.75rem', padding: '0.2rem 0.6rem' }}>
-                          {selectedPayment.paymentStatus}
+                          {formatPaymentStatus(selectedPayment.paymentStatus)}
                         </span>
                         {isException && (
                           <span className="badge badge-danger" style={{ fontSize: '0.75rem', padding: '0.2rem 0.6rem' }}>
@@ -1170,6 +1178,64 @@ const Payments: React.FC = () => {
                     </h3>
                   </div>
 
+                  {successMessage && (
+                    <div
+                      className="alert alert-success"
+                      style={{
+                        marginBottom: '1.25rem',
+                        padding: '0.85rem 1.1rem',
+                        borderRadius: '8px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.5rem',
+                        background: '#ecfdf5',
+                        color: '#065f46',
+                        border: '1px solid #a7f3d0',
+                        fontWeight: 600
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                          <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                        </svg>
+                        <span>{successMessage}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setSuccessMessage('')}
+                        style={{ background: 'none', border: 'none', cursor: 'pointer', fontWeight: 'bold', color: '#065f46', fontSize: '1.1rem' }}
+                      >
+                        &times;
+                      </button>
+                    </div>
+                  )}
+
+                  {error && (
+                    <div
+                      className="alert alert-danger"
+                      style={{
+                        marginBottom: '1.25rem',
+                        padding: '0.85rem 1.1rem',
+                        borderRadius: '8px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.5rem'
+                      }}
+                    >
+                      <span>{error}</span>
+                      <button
+                        type="button"
+                        onClick={() => setError('')}
+                        style={{ background: 'none', border: 'none', cursor: 'pointer', fontWeight: 'bold', fontSize: '1.1rem' }}
+                      >
+                        &times;
+                      </button>
+                    </div>
+                  )}
+
                   <div className="payment-auth-grid">
                     {/* Amounts Breakdown */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
@@ -1198,7 +1264,7 @@ const Payments: React.FC = () => {
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                         <span style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', fontWeight: '600' }}>Current Payment Status:</span>
                         <span className={`badge ${getStatusBadgeClass(selectedPayment.paymentStatus)}`} style={{ fontSize: '0.88rem', padding: '0.35rem 0.85rem', fontWeight: '800' }}>
-                          {selectedPayment.paymentStatus.toUpperCase()}
+                          {formatPaymentStatus(selectedPayment.paymentStatus)}
                         </span>
                       </div>
 
@@ -1208,7 +1274,7 @@ const Payments: React.FC = () => {
                           <button
                             id="payment-approve-btn"
                             onClick={handleApprovePayment}
-                            disabled={updating || selectedPayment.paymentStatus === 'Paid' || selectedPayment.paymentStatus === 'Payment Due'}
+                            disabled={updating || selectedPayment.paymentStatus === 'Paid' || selectedPayment.paymentStatus === 'Approved' || selectedPayment.paymentStatus === 'Payment Due'}
                             className="btn btn-primary"
                           >
                             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
